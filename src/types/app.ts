@@ -32,3 +32,13 @@ export type ReceiptType =
   | "loan_disbursement"
   | "loan_repayment"
   | "cashbook";
+export type DocumentCategory =
+  | "statement"
+  | "notice"
+  | "policy"
+  | "receipt"
+  | "loan_document"
+  | "savings_document"
+  | "general";
+
+export type DocumentAudience = "all_members" | "status_group" | "specific";

@@ -16,6 +16,12 @@ import {
 import { addMonths, format } from "date-fns";
 import { createClient } from "@/lib/supabase/server";
 import { formatCurrency, formatDate } from "@/lib/utils";
+import { unwrapOne } from "@/lib/supabase/relations";
+import {
+  PageHeader,
+  StatCard as UIStatCard,
+  inputClass,
+} from "@/components/ui/primitives";
 
 type ApplicationStatus =
   | "pending"
@@ -41,8 +47,8 @@ type LoanApplicationRow = {
   application_no: string;
   member_id: string;
   requested_amount: number;
-  eligible_amount_at_application: number;
-  repayment_months: number;
+  eligible_amount_at_application: number | null;
+  repayment_months: number | null;
   purpose: string | null;
   status: ApplicationStatus;
   review_notes: string | null;
@@ -200,7 +206,7 @@ async function approveLoanApplication(formData: FormData) {
       application_id: application.id,
       principal_amount: application.requested_amount,
       interest_rate: 0,
-      repayment_months: application.repayment_months,
+      repayment_months: application.repayment_months ?? 12,
       start_date: today,
       expected_end_date: expectedEndDate,
       status: "active",
@@ -388,27 +394,10 @@ async function getLoanApplicationsData(searchParams: {
     };
   });
 
-  type RawLoanApplicationRow = Omit<LoanApplicationRow, "members"> & {
-  members:
-    | {
-        member_no: string;
-        full_name: string;
-      }
-    | {
-        member_no: string;
-        full_name: string;
-      }[]
-    | null;
-};
-
-let applications = ((applicationsResult.data ?? []) as unknown as RawLoanApplicationRow[]).map(
-  (application) => ({
+  let applications: LoanApplicationRow[] = (applicationsResult.data ?? []).map((application) => ({
     ...application,
-    members: Array.isArray(application.members)
-      ? application.members[0] ?? null
-      : application.members,
-  }),
-);
+    members: unwrapOne(application.members),
+  }));
 
   if (
     searchParams.status &&
@@ -461,41 +450,12 @@ function StatusBadge({ status }: { status: ApplicationStatus }) {
   }[status];
 
   return (
-    <span className={`rounded-full px-3 py-1 text-xs font-black capitalize ring-1 ${style}`}>
+    <span className={`rounded-full px-3 py-1 text-xs font-extrabold capitalize ring-1 ${style}`}>
       {status.replace("_", " ")}
     </span>
   );
 }
 
-function StatCard({
-  title,
-  value,
-  subtitle,
-  icon: Icon,
-}: {
-  title: string;
-  value: string;
-  subtitle: string;
-  icon: typeof ClipboardList;
-}) {
-  return (
-    <div className="rounded-[1.7rem] border border-slate-200 bg-white p-5 shadow-[0_18px_50px_rgba(15,23,42,0.08)]">
-      <div className="flex items-start justify-between gap-4">
-        <div>
-          <p className="text-sm font-bold text-slate-500">{title}</p>
-          <h3 className="mt-3 text-2xl font-black tracking-tight text-[#061528]">
-            {value}
-          </h3>
-          <p className="mt-2 text-sm leading-6 text-slate-500">{subtitle}</p>
-        </div>
-
-        <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-[#061528] text-white shadow-lg">
-          <Icon className="h-6 w-6 text-sky-300" />
-        </div>
-      </div>
-    </div>
-  );
-}
 
 export default async function LoanApplicationsPage({
   searchParams,
@@ -506,81 +466,30 @@ export default async function LoanApplicationsPage({
   const data = await getLoanApplicationsData(resolvedSearchParams);
 
   return (
-    <div className="space-y-6">
-      <section className="overflow-hidden rounded-[2rem] bg-[#061528] shadow-[0_24px_80px_rgba(15,23,42,0.18)]">
-        <div className="relative p-6 text-white sm:p-8">
-          <div className="absolute inset-0 bg-[radial-gradient(circle_at_20%_20%,rgba(56,189,248,0.25),transparent_30%),linear-gradient(135deg,#061528_0%,#0b1f3a_52%,#123b63_100%)]" />
+    <div className="space-y-5">
+      <PageHeader
+        eyebrow="Online Loan Applications"
+        title="Loan Applications"
+        description="Review member loan requests, check eligibility, approve and auto-create loans."
+      />
 
-          <div className="relative z-10 flex flex-col justify-between gap-6 lg:flex-row lg:items-end">
-            <div>
-              <div className="mb-5 inline-flex items-center gap-2 rounded-full border border-sky-300/20 bg-sky-300/10 px-4 py-2 text-sm font-bold text-sky-100">
-                <ClipboardList className="h-4 w-4" />
-                Online Loan Applications
-              </div>
-
-              <h1 className="text-3xl font-black tracking-tight sm:text-4xl">
-                Loan Applications
-              </h1>
-
-              <p className="mt-4 max-w-2xl text-sm leading-7 text-slate-300">
-                Review member loan requests, check eligibility, approve applications and automatically create loans.
-              </p>
-            </div>
-
-            <div className="rounded-[1.5rem] border border-white/10 bg-white/10 p-5 backdrop-blur-xl">
-              <p className="text-sm font-bold text-sky-200">Approval Control</p>
-              <p className="mt-2 text-3xl font-black">Eligibility Protected</p>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      <section className="grid gap-5 sm:grid-cols-2 xl:grid-cols-4">
-        <StatCard
-          title="Pending"
-          value={data.pendingCount.toString()}
-          subtitle="Awaiting first review"
-          icon={ClipboardList}
-        />
-        <StatCard
-          title="Under Review"
-          value={data.reviewCount.toString()}
-          subtitle="Applications being checked"
-          icon={Calculator}
-        />
-        <StatCard
-          title="Approved"
-          value={data.approvedCount.toString()}
-          subtitle="Approved and converted to loans"
-          icon={BadgeCheck}
-        />
-        <StatCard
-          title="Requested Amount"
-          value={formatCurrency(data.totalRequested)}
-          subtitle="Total amount in current view"
-          icon={Landmark}
-        />
+      <section className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        <UIStatCard label="Pending" value={data.pendingCount.toString()} icon={ClipboardList} tone="amber" />
+        <UIStatCard label="Under Review" value={data.reviewCount.toString()} icon={Calculator} tone="violet" />
+        <UIStatCard label="Approved" value={data.approvedCount.toString()} icon={BadgeCheck} tone="emerald" />
+        <UIStatCard label="Requested Amount" value={formatCurrency(data.totalRequested)} icon={Landmark} tone="sky" />
       </section>
 
       <section className="grid gap-6 xl:grid-cols-[0.8fr_1.2fr]">
-        <div className="rounded-[2rem] border border-slate-200 bg-white p-5 shadow-[0_18px_50px_rgba(15,23,42,0.08)] sm:p-6">
-          <p className="text-sm font-bold uppercase tracking-[0.18em] text-sky-600">
-            Manual Application
-          </p>
-          <h2 className="mt-2 text-2xl font-black tracking-tight text-[#061528]">
-            Create Application
-          </h2>
-
-          <div className="mt-5 rounded-3xl border border-sky-200 bg-sky-50 p-4">
-            <div className="flex gap-3">
-              <AlertTriangle className="h-5 w-5 shrink-0 text-sky-700" />
-              <p className="text-sm font-semibold leading-6 text-sky-900">
-                Eligibility is captured at application date. Approval will re-check current savings again.
-              </p>
-            </div>
+        <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-[0_8px_24px_rgba(15,23,42,0.05)] sm:p-6">
+          <h2 className="text-sm font-bold tracking-tight text-[#061528]">Create Application</h2>
+          <div className="mt-3 flex gap-2 rounded-xl border border-sky-100 bg-sky-50 p-3">
+            <AlertTriangle className="h-4 w-4 shrink-0 text-sky-600" />
+            <p className="text-xs font-medium text-sky-900">
+              Eligibility is captured at application date. Approval re-checks current savings.
+            </p>
           </div>
-
-          <form action={createLoanApplication} className="mt-6 space-y-5">
+          <form action={createLoanApplication} className="mt-3 space-y-3">
             <label className="block">
               <span className="mb-2 block text-sm font-bold text-slate-700">
                 Select Member
@@ -588,7 +497,7 @@ export default async function LoanApplicationsPage({
               <select
                 name="member_id"
                 required
-                className="w-full rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm font-bold text-slate-800 outline-none focus:border-sky-400 focus:bg-white focus:ring-4 focus:ring-sky-100"
+                className={inputClass}
               >
                 <option value="">Choose member</option>
                 {data.members.map((member) => (
@@ -612,7 +521,7 @@ export default async function LoanApplicationsPage({
                   min="0.01"
                   required
                   placeholder="0.00"
-                  className="w-full rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm font-bold text-slate-900 outline-none focus:border-sky-400 focus:bg-white focus:ring-4 focus:ring-sky-100"
+                  className={inputClass}
                 />
               </label>
 
@@ -626,7 +535,7 @@ export default async function LoanApplicationsPage({
                   min="1"
                   required
                   placeholder="12"
-                  className="w-full rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm font-bold text-slate-900 outline-none focus:border-sky-400 focus:bg-white focus:ring-4 focus:ring-sky-100"
+                  className={inputClass}
                 />
               </label>
             </div>
@@ -639,13 +548,13 @@ export default async function LoanApplicationsPage({
                 name="purpose"
                 rows={4}
                 placeholder="Reason for loan application"
-                className="w-full rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm font-semibold text-slate-900 outline-none focus:border-sky-400 focus:bg-white focus:ring-4 focus:ring-sky-100"
+                className={inputClass}
               />
             </label>
 
             <button
               type="submit"
-              className="inline-flex w-full items-center justify-center gap-2 rounded-2xl bg-[#061528] px-5 py-4 text-sm font-black uppercase tracking-[0.16em] text-white shadow-xl shadow-slate-900/20 transition hover:-translate-y-0.5 hover:bg-[#0b1f3a]"
+              className="inline-flex w-full items-center justify-center gap-2 rounded-2xl bg-[#061528] px-5 py-4 text-sm font-extrabold uppercase tracking-[0.16em] text-white shadow-xl shadow-slate-900/20 transition hover:-translate-y-0.5 hover:bg-[#0b1f3a]"
             >
               <Plus className="h-5 w-5 text-sky-300" />
               Submit Application
@@ -653,13 +562,13 @@ export default async function LoanApplicationsPage({
           </form>
         </div>
 
-        <div className="rounded-[2rem] border border-slate-200 bg-white p-5 shadow-[0_18px_50px_rgba(15,23,42,0.08)] sm:p-6">
+        <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-[0_8px_24px_rgba(15,23,42,0.05)] sm:p-6">
           <div className="mb-5 flex flex-col justify-between gap-4 lg:flex-row lg:items-end">
             <div>
               <p className="text-sm font-bold uppercase tracking-[0.18em] text-sky-600">
                 Applications Ledger
               </p>
-              <h2 className="mt-2 text-2xl font-black tracking-tight text-[#061528]">
+              <h2 className="mt-2 text-2xl font-extrabold tracking-tight text-[#061528]">
                 Review Queue
               </h2>
             </div>
@@ -690,7 +599,7 @@ export default async function LoanApplicationsPage({
 
               <button
                 type="submit"
-                className="rounded-2xl bg-[#061528] px-5 py-3 text-sm font-black text-white"
+                className="rounded-2xl bg-[#061528] px-5 py-3 text-sm font-extrabold text-white"
               >
                 Filter
               </button>
@@ -698,9 +607,9 @@ export default async function LoanApplicationsPage({
           </div>
 
           {data.applications.length === 0 ? (
-            <div className="rounded-3xl border border-dashed border-slate-300 bg-slate-50 p-10 text-center">
-              <UserRound className="mx-auto h-12 w-12 text-slate-400" />
-              <h3 className="mt-4 text-lg font-black text-[#061528]">
+            <div className="rounded-2xl border border-dashed border-slate-300 bg-slate-50 p-6 text-center">
+              <UserRound className="mx-auto h-10 w-10 text-slate-400" />
+              <h3 className="mt-4 text-lg font-extrabold text-[#061528]">
                 No applications found
               </h3>
               <p className="mt-2 text-sm text-slate-500">
@@ -717,21 +626,21 @@ export default async function LoanApplicationsPage({
                 return (
                   <div
                     key={application.id}
-                    className="rounded-[1.5rem] border border-slate-100 bg-slate-50/70 p-4 transition hover:border-sky-200 hover:bg-white hover:shadow-sm"
+                    className="rounded-2xl border border-slate-100 bg-slate-50/70 p-4 transition hover:border-sky-200 hover:bg-white hover:shadow-sm"
                   >
                     <div className="flex flex-col justify-between gap-4 xl:flex-row xl:items-start">
                       <div>
                         <div className="flex flex-wrap items-center gap-2">
-                          <h3 className="font-black text-[#061528]">
+                          <h3 className="font-extrabold text-[#061528]">
                             {application.members?.full_name ?? "Member"}
                           </h3>
                           <StatusBadge status={application.status} />
                           {overEligible ? (
-                            <span className="rounded-full bg-red-50 px-3 py-1 text-xs font-black text-red-700 ring-1 ring-red-200">
+                            <span className="rounded-full bg-red-50 px-3 py-1 text-xs font-extrabold text-red-700 ring-1 ring-red-200">
                               Over eligibility
                             </span>
                           ) : (
-                            <span className="rounded-full bg-emerald-50 px-3 py-1 text-xs font-black text-emerald-700 ring-1 ring-emerald-200">
+                            <span className="rounded-full bg-emerald-50 px-3 py-1 text-xs font-extrabold text-emerald-700 ring-1 ring-emerald-200">
                               Within eligibility
                             </span>
                           )}
@@ -759,7 +668,7 @@ export default async function LoanApplicationsPage({
 
                         {application.review_notes ? (
                           <div className="mt-3 rounded-2xl bg-white p-3 text-sm text-slate-600 ring-1 ring-slate-200">
-                            <span className="font-black text-[#061528]">Review notes:</span>{" "}
+                            <span className="font-extrabold text-[#061528]">Review notes:</span>{" "}
                             {application.review_notes}
                           </div>
                         ) : null}
@@ -768,7 +677,7 @@ export default async function LoanApplicationsPage({
                       <div className="grid min-w-[260px] gap-3 sm:grid-cols-2 xl:grid-cols-1">
                         <div className="rounded-2xl bg-white p-4 ring-1 ring-slate-200">
                           <p className="text-xs font-bold text-slate-500">Requested</p>
-                          <p className="mt-1 text-lg font-black text-[#061528]">
+                          <p className="mt-1 text-lg font-extrabold text-[#061528]">
                             {formatCurrency(application.requested_amount)}
                           </p>
                         </div>
@@ -777,7 +686,7 @@ export default async function LoanApplicationsPage({
                           <p className="text-xs font-bold text-slate-500">
                             Eligible at Application
                           </p>
-                          <p className="mt-1 text-lg font-black text-sky-700">
+                          <p className="mt-1 text-lg font-extrabold text-sky-700">
                             {formatCurrency(application.eligible_amount_at_application)}
                           </p>
                         </div>
@@ -800,7 +709,7 @@ export default async function LoanApplicationsPage({
                           />
                           <button
                             type="submit"
-                            className="inline-flex w-full items-center justify-center gap-2 rounded-2xl bg-sky-600 px-4 py-3 text-xs font-black uppercase tracking-[0.12em] text-white"
+                            className="inline-flex w-full items-center justify-center gap-2 rounded-2xl bg-sky-600 px-4 py-3 text-xs font-extrabold uppercase tracking-[0.12em] text-white"
                           >
                             <ClipboardList className="h-4 w-4" />
                             Under Review
@@ -820,7 +729,7 @@ export default async function LoanApplicationsPage({
                           />
                           <button
                             type="submit"
-                            className="inline-flex w-full items-center justify-center gap-2 rounded-2xl bg-emerald-600 px-4 py-3 text-xs font-black uppercase tracking-[0.12em] text-white"
+                            className="inline-flex w-full items-center justify-center gap-2 rounded-2xl bg-emerald-600 px-4 py-3 text-xs font-extrabold uppercase tracking-[0.12em] text-white"
                           >
                             <FileCheck2 className="h-4 w-4" />
                             Approve
@@ -840,7 +749,7 @@ export default async function LoanApplicationsPage({
                           />
                           <button
                             type="submit"
-                            className="inline-flex w-full items-center justify-center gap-2 rounded-2xl bg-red-600 px-4 py-3 text-xs font-black uppercase tracking-[0.12em] text-white"
+                            className="inline-flex w-full items-center justify-center gap-2 rounded-2xl bg-red-600 px-4 py-3 text-xs font-extrabold uppercase tracking-[0.12em] text-white"
                           >
                             <FileX2 className="h-4 w-4" />
                             Reject
@@ -848,7 +757,7 @@ export default async function LoanApplicationsPage({
                         </form>
                       </div>
                     ) : (
-                      <div className="mt-4 flex items-center gap-2 border-t border-slate-200 pt-4 text-xs font-black text-[#061528]">
+                      <div className="mt-4 flex items-center gap-2 border-t border-slate-200 pt-4 text-xs font-extrabold text-[#061528]">
                         <ShieldCheck className="h-4 w-4 text-sky-600" />
                         Reviewed application
                       </div>

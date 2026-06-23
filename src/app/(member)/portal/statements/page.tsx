@@ -1,13 +1,20 @@
-﻿import {
-  CalendarDays,
-  Download,
+import {
   FileText,
-  Printer,
-  ShieldCheck,
   UserRound,
 } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
 import { formatCurrency, formatDate } from "@/lib/utils";
+import {
+  PageHeader,
+  StatCard as UIStatCard,
+  DataCard,
+  EmptyState,
+  CompactTable,
+  Th,
+  Td,
+  MobileCardList,
+  MobileRow,
+} from "@/components/ui/primitives";
 
 type MemberRecord = {
   id: string;
@@ -22,7 +29,7 @@ type MemberRecord = {
 
 type StatementItem = {
   id: string;
-  date: string;
+  date: string | null;
   type: string;
   reference: string;
   description: string;
@@ -132,7 +139,7 @@ async function getStatementData() {
       debit: 0,
       credit: Number(repayment.amount),
     })),
-  ].sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
+  ].sort((a, b) => new Date(b.date ?? 0).getTime() - new Date(a.date ?? 0).getTime());
 
   return {
     member: member as MemberRecord,
@@ -148,152 +155,71 @@ export default async function MyStatementsPage() {
 
   if (!data?.member) {
     return (
-      <div className="rounded-[2rem] border border-amber-200 bg-amber-50 p-8">
-        <UserRound className="h-10 w-10 text-amber-700" />
-        <h1 className="mt-4 text-2xl font-black text-amber-950">
-          Member record not linked
-        </h1>
-        <p className="mt-2 text-sm font-semibold text-amber-800">
-          Please contact the office to link your login with your cooperative member record.
-        </p>
+      <div className="space-y-5">
+        <PageHeader eyebrow="My Statements" title="Account Not Linked" />
+        <EmptyState icon={UserRound} title="Member record not linked" description="Please contact the office to link your login with your member record." />
       </div>
     );
   }
 
   return (
-    <div className="space-y-6">
-      <section className="overflow-hidden rounded-[2rem] bg-[#061528] shadow-[0_24px_80px_rgba(15,23,42,0.18)]">
-        <div className="relative p-6 text-white sm:p-8">
-          <div className="absolute inset-0 bg-[radial-gradient(circle_at_20%_20%,rgba(56,189,248,0.25),transparent_30%),linear-gradient(135deg,#061528_0%,#0b1f3a_52%,#123b63_100%)]" />
-          <div className="relative z-10 flex flex-col justify-between gap-6 lg:flex-row lg:items-end">
-            <div>
-              <div className="mb-5 inline-flex items-center gap-2 rounded-full border border-sky-300/20 bg-sky-300/10 px-4 py-2 text-sm font-bold text-sky-100">
-                <FileText className="h-4 w-4" />
-                My Statements
-              </div>
-              <h1 className="text-3xl font-black tracking-tight sm:text-4xl">
-                Member Statement
-              </h1>
-              <p className="mt-4 max-w-2xl text-sm leading-7 text-slate-300">
-                View your official cooperative account summary and statement history.
-              </p>
-            </div>
+    <div className="space-y-5">
+      <PageHeader
+        eyebrow="My Statements"
+        title="Member Statement"
+        description="Your official cooperative account summary and statement history."
+      />
 
-            <div className="flex flex-wrap gap-3">
-              <button className="inline-flex items-center gap-2 rounded-2xl bg-white/10 px-4 py-3 text-xs font-black uppercase tracking-[0.12em] text-white ring-1 ring-white/15">
-                <Printer className="h-4 w-4 text-sky-300" />
-                Print
-              </button>
-              <button className="inline-flex items-center gap-2 rounded-2xl bg-white/10 px-4 py-3 text-xs font-black uppercase tracking-[0.12em] text-white ring-1 ring-white/15">
-                <Download className="h-4 w-4 text-sky-300" />
-                Export
-              </button>
-            </div>
-          </div>
-        </div>
+      <section className="grid gap-3 sm:grid-cols-3">
+        <UIStatCard label="Savings Balance" value={formatCurrency(data.savingsBalance)} tone="emerald" />
+        <UIStatCard label="Loan Balance" value={formatCurrency(data.loanBalance)} tone="rose" />
+        <UIStatCard label="Loan Eligibility" value={formatCurrency(data.eligibility)} tone="sky" />
       </section>
 
-      <section className="rounded-[2rem] border border-slate-200 bg-white p-5 shadow-[0_18px_50px_rgba(15,23,42,0.08)] sm:p-6">
-        <div className="rounded-[1.5rem] border border-slate-200 bg-slate-50 p-5">
-          <div className="flex flex-col justify-between gap-5 border-b border-slate-200 pb-5 sm:flex-row">
-            <div>
-              <p className="text-xs font-black uppercase tracking-[0.18em] text-sky-600">
-                Official Member Statement
-              </p>
-              <h2 className="mt-2 text-2xl font-black text-[#061528]">
-                {data.member.full_name}
-              </h2>
-              <p className="mt-1 text-sm font-bold text-slate-500">
-                {data.member.member_no}
-              </p>
-            </div>
-
-            <div className="text-left sm:text-right">
-              <p className="text-sm font-bold text-slate-500">Generated</p>
-              <p className="mt-1 text-lg font-black text-[#061528]">
-                {formatDate(new Date())}
-              </p>
-            </div>
+      <DataCard
+        title="Statement of Account"
+        subtitle={`${data.member.full_name} • ${data.member.member_no} • Generated ${formatDate(new Date())}`}
+        icon={FileText}
+        bodyClassName="p-0"
+      >
+        {data.items.length === 0 ? (
+          <div className="p-5">
+            <EmptyState icon={FileText} title="No statement activity" />
           </div>
-
-          <div className="mt-5 grid gap-4 sm:grid-cols-3">
-            <div className="rounded-2xl bg-white p-4 ring-1 ring-slate-200">
-              <p className="text-xs font-bold text-slate-500">Savings Balance</p>
-              <p className="mt-1 text-lg font-black text-emerald-600">
-                {formatCurrency(data.savingsBalance)}
-              </p>
+        ) : (
+          <>
+            <div className="hidden md:block">
+              <CompactTable head={<><Th>Description</Th><Th>Date</Th><Th align="right">Debit</Th><Th align="right">Credit</Th></>}>
+                {data.items.map((item) => (
+                  <tr key={`${item.type}-${item.id}`} className="hover:bg-slate-50/60">
+                    <Td>
+                      <div className="font-semibold text-[#061528] capitalize">{item.type}</div>
+                      <div className="text-xs text-slate-400">{item.reference}</div>
+                    </Td>
+                    <Td className="text-xs text-slate-500">{formatDate(item.date)}</Td>
+                    <Td align="right" className="font-semibold text-rose-600">{item.debit ? formatCurrency(item.debit) : "—"}</Td>
+                    <Td align="right" className="font-semibold text-emerald-600">{item.credit ? formatCurrency(item.credit) : "—"}</Td>
+                  </tr>
+                ))}
+              </CompactTable>
             </div>
-            <div className="rounded-2xl bg-white p-4 ring-1 ring-slate-200">
-              <p className="text-xs font-bold text-slate-500">Loan Balance</p>
-              <p className="mt-1 text-lg font-black text-red-600">
-                {formatCurrency(data.loanBalance)}
-              </p>
-            </div>
-            <div className="rounded-2xl bg-white p-4 ring-1 ring-slate-200">
-              <p className="text-xs font-bold text-slate-500">Loan Eligibility</p>
-              <p className="mt-1 text-lg font-black text-sky-700">
-                {formatCurrency(data.eligibility)}
-              </p>
-            </div>
-          </div>
-
-          <div className="mt-6 space-y-3">
-            {data.items.length === 0 ? (
-              <div className="rounded-3xl border border-dashed border-slate-300 bg-white p-10 text-center">
-                <FileText className="mx-auto h-12 w-12 text-slate-400" />
-                <h3 className="mt-4 text-lg font-black text-[#061528]">
-                  No statement activity
-                </h3>
-              </div>
-            ) : (
-              data.items.map((item) => (
-                <div
+            <MobileCardList className="p-4">
+              {data.items.map((item) => (
+                <MobileRow
                   key={`${item.type}-${item.id}`}
-                  className="rounded-2xl bg-white p-4 ring-1 ring-slate-200"
-                >
-                  <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-start">
-                    <div>
-                      <div className="flex flex-wrap items-center gap-2">
-                        <p className="font-black text-[#061528]">{item.type}</p>
-                        <span className="rounded-full bg-slate-50 px-3 py-1 text-xs font-bold text-slate-500 ring-1 ring-slate-200">
-                          {item.reference}
-                        </span>
-                      </div>
-                      <p className="mt-2 flex items-center gap-2 text-sm font-semibold text-slate-500">
-                        <CalendarDays className="h-4 w-4 text-slate-400" />
-                        {formatDate(item.date)}
-                      </p>
-                      <p className="mt-2 text-sm leading-6 text-slate-500">
-                        {item.description}
-                      </p>
-                    </div>
-
-                    <div className="grid grid-cols-2 gap-3 text-right">
-                      <div className="rounded-2xl bg-slate-50 p-3">
-                        <p className="text-xs font-bold text-slate-500">Debit</p>
-                        <p className="mt-1 font-black text-red-600">
-                          {item.debit ? formatCurrency(item.debit) : "—"}
-                        </p>
-                      </div>
-                      <div className="rounded-2xl bg-slate-50 p-3">
-                        <p className="text-xs font-bold text-slate-500">Credit</p>
-                        <p className="mt-1 font-black text-emerald-600">
-                          {item.credit ? formatCurrency(item.credit) : "—"}
-                        </p>
-                      </div>
-                    </div>
-                  </div>
-                </div>
-              ))
-            )}
-          </div>
-
-          <div className="mt-5 flex items-center gap-2 rounded-2xl bg-[#061528] px-4 py-3 text-xs font-black text-white">
-            <ShieldCheck className="h-4 w-4 text-sky-300" />
-            Statement generated from secure cooperative records
-          </div>
-        </div>
-      </section>
+                  title={item.type}
+                  rows={[
+                    { label: "Date", value: formatDate(item.date) },
+                    { label: "Reference", value: item.reference ?? "—" },
+                    { label: "Debit", value: item.debit ? formatCurrency(item.debit) : "—" },
+                    { label: "Credit", value: item.credit ? formatCurrency(item.credit) : "—" },
+                  ]}
+                />
+              ))}
+            </MobileCardList>
+          </>
+        )}
+      </DataCard>
     </div>
   );
 }

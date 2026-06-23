@@ -16,9 +16,20 @@ import {
   Users,
 } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
+import { Printer } from "lucide-react";
+import { PageHeader, buttonClass } from "@/components/ui/primitives";
 import { formatCurrency, formatDate } from "@/lib/utils";
+import { unwrapOne } from "@/lib/supabase/relations";
 
 type MemberStatus = "active" | "inactive" | "suspended" | "closed";
+type LoanStatus =
+  | "pending"
+  | "approved"
+  | "active"
+  | "completed"
+  | "rejected"
+  | "cancelled"
+  | "defaulted";
 
 type MemberRecord = {
   id: string;
@@ -249,7 +260,7 @@ async function updateLoanStatus(formData: FormData) {
 
   const { error } = await supabase
     .from("loans")
-    .update({ status })
+    .update({ status: status as LoanStatus })
     .eq("id", loanId);
 
   if (error) {
@@ -346,25 +357,10 @@ async function getMemberDetailData(memberId: string) {
   const member = memberResult.data as MemberRecord;
   const savings = (savingsResult.data ?? []) as SavingsTransaction[];
   const loans = (loansResult.data ?? []) as LoanRow[];
-  type RawRepaymentRow = Omit<RepaymentRow, "loans"> & {
-  loans:
-    | {
-        loan_no: string;
-      }
-    | {
-        loan_no: string;
-      }[]
-    | null;
-};
-
-const repayments = ((repaymentsResult.data ?? []) as unknown as RawRepaymentRow[]).map(
-  (repayment) => ({
+  const repayments: RepaymentRow[] = (repaymentsResult.data ?? []).map((repayment) => ({
     ...repayment,
-    loans: Array.isArray(repayment.loans)
-      ? repayment.loans[0] ?? null
-      : repayment.loans,
-  }),
-);
+    loans: unwrapOne(repayment.loans),
+  }));
   const receipts = (receiptsResult.data ?? []) as ReceiptRow[];
 
   const savingsBalance = savings.reduce((total, item) => {
@@ -448,14 +444,14 @@ function DetailCard({
   icon: typeof UserRound;
 }) {
   return (
-    <div className="rounded-3xl border border-slate-100 bg-slate-50 p-5">
+    <div className="rounded-2xl border border-slate-100 bg-slate-50 p-5">
       <div className="flex items-start gap-4">
         <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-white ring-1 ring-slate-200">
           <Icon className="h-5 w-5 text-sky-600" />
         </div>
         <div>
           <p className="text-sm font-bold text-slate-500">{label}</p>
-          <p className="mt-1 font-black leading-6 text-[#061528]">
+          <p className="mt-1 font-extrabold leading-6 text-[#061528]">
             {value || "Not provided"}
           </p>
         </div>
@@ -475,7 +471,7 @@ function StatusBadge({ status }: { status: string }) {
           : "bg-slate-50 text-slate-600 ring-slate-200";
 
   return (
-    <span className={`rounded-full px-3 py-1 text-xs font-black capitalize ring-1 ${style}`}>
+    <span className={`rounded-full px-3 py-1 text-xs font-extrabold capitalize ring-1 ${style}`}>
       {status.replace("_", " ")}
     </span>
   );
@@ -493,7 +489,7 @@ function LedgerSection({
   count: number;
 }) {
   return (
-    <div className="rounded-[2rem] border border-slate-200 bg-white p-5 shadow-[0_18px_50px_rgba(15,23,42,0.08)]">
+    <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-[0_8px_24px_rgba(15,23,42,0.05)]">
       <div className="flex items-center justify-between gap-4">
         <div>
           <p className="text-sm font-bold uppercase tracking-[0.18em] text-sky-600">
@@ -520,8 +516,8 @@ function LedgerSection({
 
 function PrintInstruction() {
   return (
-    <div className="rounded-3xl border border-sky-200 bg-sky-50 p-5 print:hidden">
-      <p className="text-sm font-black text-sky-950">Print Member Statement</p>
+    <div className="rounded-2xl border border-sky-200 bg-sky-50 p-5 print:hidden">
+      <p className="text-sm font-extrabold text-sky-950">Print Member Statement</p>
       <p className="mt-2 text-sm font-semibold leading-6 text-sky-900">
         Use your browser print command: <strong>CTRL + P</strong>. The page already includes
         print-friendly styling and hides edit controls during printing.
@@ -539,95 +535,67 @@ export default async function AdminMemberDetailPage({
   const data = await getMemberDetailData(id);
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
       <div className="print:hidden">
-        <Link
-          href="/admin/members"
-          className="inline-flex items-center gap-2 rounded-2xl border border-slate-200 bg-white px-4 py-3 text-sm font-black text-[#061528] shadow-sm"
-        >
-          <ArrowLeft className="h-4 w-4 text-sky-600" />
-          Back to Members
-        </Link>
+        <PageHeader
+          eyebrow="Member Ledger Detail"
+          title={data.member.full_name}
+          description={`Member No: ${data.member.member_no} • Full ledger with savings, loans, repayments and statement.`}
+          actions={
+            <div className="flex flex-wrap gap-2">
+              <Link href="/admin/members" className={buttonClass("secondary", "md")}>
+                <ArrowLeft className="h-4 w-4" /> Back
+              </Link>
+              <a href={`/admin/members/${id}/statement/print`} target="_blank" rel="noopener noreferrer" className={buttonClass("primary", "md")}>
+                <Printer className="h-4 w-4" /> Print Statement
+              </a>
+            </div>
+          }
+        />
       </div>
-
-      <section className="overflow-hidden rounded-[2rem] bg-[#061528] shadow-[0_24px_80px_rgba(15,23,42,0.18)] print:rounded-none print:bg-white print:shadow-none">
-        <div className="relative p-6 text-white sm:p-8 print:text-black">
-          <div className="absolute inset-0 bg-[radial-gradient(circle_at_20%_20%,rgba(56,189,248,0.25),transparent_30%),linear-gradient(135deg,#061528_0%,#0b1f3a_52%,#123b63_100%)] print:hidden" />
-
-          <div className="relative z-10 flex flex-col justify-between gap-6 lg:flex-row lg:items-end">
-            <div>
-              <div className="mb-5 inline-flex items-center gap-2 rounded-full border border-sky-300/20 bg-sky-300/10 px-4 py-2 text-sm font-bold text-sky-100 print:hidden">
-                <UserRound className="h-4 w-4" />
-                Member Ledger Detail
-              </div>
-
-              <p className="hidden text-xs font-black uppercase tracking-[0.2em] print:block">
-                Government Printing Workersâ€™ Co-operative Credit Union
-              </p>
-
-              <h1 className="text-3xl font-black tracking-tight sm:text-4xl">
-                {data.member.full_name}
-              </h1>
-
-              <p className="mt-3 text-sm font-bold text-sky-200 print:text-black">
-                Member No: {data.member.member_no}
-              </p>
-
-              <p className="mt-4 max-w-2xl text-sm leading-7 text-slate-300 print:text-black">
-                Full member ledger with savings, loans, repayments, receipts and statement.
-              </p>
-            </div>
-
-            <div className="rounded-[1.5rem] border border-white/10 bg-white/10 p-5 backdrop-blur-xl print:hidden">
-              <p className="text-sm font-bold text-sky-200">Status</p>
-              <p className="mt-2 text-3xl font-black capitalize">{data.member.status}</p>
-            </div>
-          </div>
-        </div>
-      </section>
 
       <PrintInstruction />
 
       <section className="grid gap-5 sm:grid-cols-2 xl:grid-cols-4 print:grid-cols-4">
-        <div className="rounded-[1.7rem] border border-slate-200 bg-white p-5 shadow-[0_18px_50px_rgba(15,23,42,0.08)] print:shadow-none">
+        <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-[0_8px_24px_rgba(15,23,42,0.05)] print:shadow-none">
           <PiggyBank className="h-8 w-8 text-sky-600" />
           <p className="mt-4 text-sm font-bold text-slate-500">Savings Balance</p>
-          <p className="mt-2 text-2xl font-black text-[#061528]">
+          <p className="mt-2 text-2xl font-extrabold text-[#061528]">
             {formatCurrency(data.savingsBalance)}
           </p>
         </div>
 
-        <div className="rounded-[1.7rem] border border-slate-200 bg-white p-5 shadow-[0_18px_50px_rgba(15,23,42,0.08)] print:shadow-none">
+        <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-[0_8px_24px_rgba(15,23,42,0.05)] print:shadow-none">
           <BadgeDollarSign className="h-8 w-8 text-sky-600" />
           <p className="mt-4 text-sm font-bold text-slate-500">Loan Eligibility</p>
-          <p className="mt-2 text-2xl font-black text-[#061528]">
+          <p className="mt-2 text-2xl font-extrabold text-[#061528]">
             {formatCurrency(data.eligibleLoanAmount)}
           </p>
         </div>
 
-        <div className="rounded-[1.7rem] border border-slate-200 bg-white p-5 shadow-[0_18px_50px_rgba(15,23,42,0.08)] print:shadow-none">
+        <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-[0_8px_24px_rgba(15,23,42,0.05)] print:shadow-none">
           <Landmark className="h-8 w-8 text-sky-600" />
           <p className="mt-4 text-sm font-bold text-slate-500">Loan Balance</p>
-          <p className="mt-2 text-2xl font-black text-[#061528]">
+          <p className="mt-2 text-2xl font-extrabold text-[#061528]">
             {formatCurrency(data.loanBalance)}
           </p>
         </div>
 
-        <div className="rounded-[1.7rem] border border-slate-200 bg-white p-5 shadow-[0_18px_50px_rgba(15,23,42,0.08)] print:shadow-none">
+        <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-[0_8px_24px_rgba(15,23,42,0.05)] print:shadow-none">
           <ReceiptText className="h-8 w-8 text-sky-600" />
           <p className="mt-4 text-sm font-bold text-slate-500">Receipts</p>
-          <p className="mt-2 text-2xl font-black text-[#061528]">
+          <p className="mt-2 text-2xl font-extrabold text-[#061528]">
             {data.receipts.length}
           </p>
         </div>
       </section>
 
       <section className="grid gap-6 xl:grid-cols-2 print:grid-cols-2">
-        <div className="rounded-[2rem] border border-slate-200 bg-white p-5 shadow-[0_18px_50px_rgba(15,23,42,0.08)] print:shadow-none">
+        <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-[0_8px_24px_rgba(15,23,42,0.05)] print:shadow-none">
           <p className="text-sm font-bold uppercase tracking-[0.18em] text-sky-600">
             Member Details
           </p>
-          <h2 className="mt-2 text-2xl font-black text-[#061528]">
+          <h2 className="mt-2 text-2xl font-extrabold text-[#061528]">
             Personal Information
           </h2>
 
@@ -641,11 +609,11 @@ export default async function AdminMemberDetailPage({
           </div>
         </div>
 
-        <div className="rounded-[2rem] border border-slate-200 bg-white p-5 shadow-[0_18px_50px_rgba(15,23,42,0.08)] print:shadow-none">
+        <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-[0_8px_24px_rgba(15,23,42,0.05)] print:shadow-none">
           <p className="text-sm font-bold uppercase tracking-[0.18em] text-sky-600">
             Beneficiary Details
           </p>
-          <h2 className="mt-2 text-2xl font-black text-[#061528]">
+          <h2 className="mt-2 text-2xl font-extrabold text-[#061528]">
             Beneficiary Record
           </h2>
 
@@ -657,7 +625,7 @@ export default async function AdminMemberDetailPage({
           </div>
 
           <div className="mt-6 print:hidden">
-            <form action={updateMemberStatus} className="rounded-3xl bg-slate-50 p-4">
+            <form action={updateMemberStatus} className="rounded-2xl bg-slate-50 p-4">
               <input type="hidden" name="member_id" value={data.member.id} />
 
               <label className="block">
@@ -678,7 +646,7 @@ export default async function AdminMemberDetailPage({
 
               <button
                 type="submit"
-                className="mt-4 inline-flex w-full items-center justify-center gap-2 rounded-2xl bg-[#061528] px-4 py-3 text-sm font-black text-white"
+                className="mt-4 inline-flex w-full items-center justify-center gap-2 rounded-2xl bg-[#061528] px-4 py-3 text-sm font-extrabold text-white"
               >
                 <Save className="h-4 w-4 text-sky-300" />
                 Update Status
@@ -689,11 +657,11 @@ export default async function AdminMemberDetailPage({
       </section>
 
       <section className="grid gap-6 xl:grid-cols-[0.8fr_1.2fr] print:hidden">
-        <div className="rounded-[2rem] border border-slate-200 bg-white p-5 shadow-[0_18px_50px_rgba(15,23,42,0.08)]">
+        <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-[0_8px_24px_rgba(15,23,42,0.05)]">
           <p className="text-sm font-bold uppercase tracking-[0.18em] text-sky-600">
             Edit Member
           </p>
-          <h2 className="mt-2 text-2xl font-black text-[#061528]">
+          <h2 className="mt-2 text-2xl font-extrabold text-[#061528]">
             Update Details
           </h2>
 
@@ -805,7 +773,7 @@ export default async function AdminMemberDetailPage({
 
             <button
               type="submit"
-              className="inline-flex w-full items-center justify-center gap-2 rounded-2xl bg-[#061528] px-5 py-4 text-sm font-black uppercase tracking-[0.14em] text-white"
+              className="inline-flex w-full items-center justify-center gap-2 rounded-2xl bg-[#061528] px-5 py-4 text-sm font-extrabold uppercase tracking-[0.14em] text-white"
             >
               <Save className="h-4 w-4 text-sky-300" />
               Save Member
@@ -813,7 +781,7 @@ export default async function AdminMemberDetailPage({
           </form>
         </div>
 
-        <div className="space-y-6">
+        <div className="space-y-5">
           <LedgerSection
             title="Savings History"
             emptyText="No savings transactions."
@@ -824,21 +792,21 @@ export default async function AdminMemberDetailPage({
                 <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-start">
                   <div>
                     <div className="flex flex-wrap items-center gap-2">
-                      <p className="font-black text-[#061528]">{item.transaction_no}</p>
+                      <p className="font-extrabold text-[#061528]">{item.transaction_no}</p>
                       <StatusBadge status={item.type} />
                     </div>
                     <p className="mt-2 text-sm font-semibold text-slate-500">
-                      {formatDate(item.transaction_date)} â€¢{" "}
+                      {formatDate(item.transaction_date)} •{" "}
                       {item.description ?? "Savings transaction"}
                     </p>
                     <p className="mt-1 text-xs font-semibold text-slate-400">
-                      Ref: {item.reference_no ?? "â€”"}
+                      Ref: {item.reference_no ?? "—"}
                     </p>
                   </div>
 
                   <div className="text-right">
                     <p
-                      className={`font-black ${
+                      className={`font-extrabold ${
                         item.type === "withdrawal" ? "text-red-600" : "text-emerald-600"
                       }`}
                     >
@@ -851,7 +819,7 @@ export default async function AdminMemberDetailPage({
                       <input type="hidden" name="transaction_id" value={item.id} />
                       <button
                         type="submit"
-                        className="rounded-xl bg-red-50 px-3 py-2 text-xs font-black text-red-700 ring-1 ring-red-200"
+                        className="rounded-xl bg-red-50 px-3 py-2 text-xs font-extrabold text-red-700 ring-1 ring-red-200"
                       >
                         Reverse
                       </button>
@@ -868,11 +836,11 @@ export default async function AdminMemberDetailPage({
                 <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-start">
                   <div>
                     <div className="flex flex-wrap items-center gap-2">
-                      <p className="font-black text-[#061528]">{loan.loan_no}</p>
+                      <p className="font-extrabold text-[#061528]">{loan.loan_no}</p>
                       <StatusBadge status={loan.status} />
                     </div>
                     <p className="mt-2 text-sm font-semibold text-slate-500">
-                      {formatDate(loan.start_date)} â€¢ {loan.repayment_months} months
+                      {formatDate(loan.start_date)} • {loan.repayment_months} months
                     </p>
                     <p className="mt-1 text-xs font-semibold text-slate-400">
                       End: {formatDate(loan.expected_end_date)}
@@ -880,7 +848,7 @@ export default async function AdminMemberDetailPage({
                   </div>
 
                   <div className="text-right">
-                    <p className="font-black text-red-600">
+                    <p className="font-extrabold text-red-600">
                       {formatCurrency(loan.principal_amount)}
                     </p>
 
@@ -899,7 +867,7 @@ export default async function AdminMemberDetailPage({
                       </select>
                       <button
                         type="submit"
-                        className="rounded-xl bg-[#061528] px-3 py-2 text-xs font-black text-white"
+                        className="rounded-xl bg-[#061528] px-3 py-2 text-xs font-extrabold text-white"
                       >
                         Save
                       </button>
@@ -915,16 +883,16 @@ export default async function AdminMemberDetailPage({
               <div key={repayment.id} className="rounded-2xl bg-slate-50 p-4">
                 <div className="flex items-center justify-between gap-4">
                   <div>
-                    <p className="font-black text-[#061528]">{repayment.repayment_no}</p>
+                    <p className="font-extrabold text-[#061528]">{repayment.repayment_no}</p>
                     <p className="mt-1 text-sm font-semibold text-slate-500">
-                      {formatDate(repayment.repayment_date)} â€¢{" "}
+                      {formatDate(repayment.repayment_date)} •{" "}
                       {repayment.loans?.loan_no ?? "Loan"}
                     </p>
                     <p className="mt-1 text-xs font-semibold text-slate-400">
-                      Ref: {repayment.reference_no ?? "â€”"}
+                      Ref: {repayment.reference_no ?? "—"}
                     </p>
                   </div>
-                  <p className="font-black text-emerald-600">
+                  <p className="font-extrabold text-emerald-600">
                     {formatCurrency(repayment.amount)}
                   </p>
                 </div>
@@ -934,30 +902,30 @@ export default async function AdminMemberDetailPage({
         </div>
       </section>
 
-      <section className="rounded-[2rem] border border-slate-200 bg-white p-5 shadow-[0_18px_50px_rgba(15,23,42,0.08)] print:shadow-none">
+      <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-[0_8px_24px_rgba(15,23,42,0.05)] print:shadow-none">
         <p className="text-sm font-bold uppercase tracking-[0.18em] text-sky-600">
           Printable Statement
         </p>
-        <h2 className="mt-2 text-2xl font-black text-[#061528]">
+        <h2 className="mt-2 text-2xl font-extrabold text-[#061528]">
           Member Statement
         </h2>
 
         <div className="mt-6 grid gap-4 sm:grid-cols-3 print:grid-cols-3">
           <div className="rounded-2xl bg-slate-50 p-4">
             <p className="text-xs font-bold text-slate-500">Savings Balance</p>
-            <p className="mt-1 text-lg font-black text-emerald-600">
+            <p className="mt-1 text-lg font-extrabold text-emerald-600">
               {formatCurrency(data.savingsBalance)}
             </p>
           </div>
           <div className="rounded-2xl bg-slate-50 p-4">
             <p className="text-xs font-bold text-slate-500">Loan Balance</p>
-            <p className="mt-1 text-lg font-black text-red-600">
+            <p className="mt-1 text-lg font-extrabold text-red-600">
               {formatCurrency(data.loanBalance)}
             </p>
           </div>
           <div className="rounded-2xl bg-slate-50 p-4">
             <p className="text-xs font-bold text-slate-500">Eligibility</p>
-            <p className="mt-1 text-lg font-black text-sky-700">
+            <p className="mt-1 text-lg font-extrabold text-sky-700">
               {formatCurrency(data.eligibleLoanAmount)}
             </p>
           </div>
@@ -977,7 +945,7 @@ export default async function AdminMemberDetailPage({
                 <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-start">
                   <div>
                     <div className="flex flex-wrap items-center gap-2">
-                      <p className="font-black text-[#061528]">{item.type}</p>
+                      <p className="font-extrabold text-[#061528]">{item.type}</p>
                       <span className="rounded-full bg-white px-3 py-1 text-xs font-bold text-slate-500 ring-1 ring-slate-200">
                         {item.reference}
                       </span>
@@ -991,14 +959,14 @@ export default async function AdminMemberDetailPage({
                   <div className="grid grid-cols-2 gap-3 text-right">
                     <div className="rounded-2xl bg-white p-3 ring-1 ring-slate-200">
                       <p className="text-xs font-bold text-slate-500">Debit</p>
-                      <p className="mt-1 font-black text-red-600">
-                        {item.debit ? formatCurrency(item.debit) : "â€”"}
+                      <p className="mt-1 font-extrabold text-red-600">
+                        {item.debit ? formatCurrency(item.debit) : "—"}
                       </p>
                     </div>
                     <div className="rounded-2xl bg-white p-3 ring-1 ring-slate-200">
                       <p className="text-xs font-bold text-slate-500">Credit</p>
-                      <p className="mt-1 font-black text-emerald-600">
-                        {item.credit ? formatCurrency(item.credit) : "â€”"}
+                      <p className="mt-1 font-extrabold text-emerald-600">
+                        {item.credit ? formatCurrency(item.credit) : "—"}
                       </p>
                     </div>
                   </div>
@@ -1008,7 +976,7 @@ export default async function AdminMemberDetailPage({
           )}
         </div>
 
-        <div className="mt-8 hidden grid-cols-2 gap-8 print:grid">
+        <div className="mt-5 hidden grid-cols-2 gap-5 print:grid">
           <div className="border-t border-slate-400 pt-3 text-sm font-bold">
             Authorised Officer
           </div>

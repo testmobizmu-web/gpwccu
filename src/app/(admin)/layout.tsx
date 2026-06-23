@@ -1,4 +1,4 @@
-﻿import { redirect } from "next/navigation";
+import { redirect } from "next/navigation";
 import { AdminShell } from "@/components/layout/AdminShell";
 import { createClient } from "@/lib/supabase/server";
 

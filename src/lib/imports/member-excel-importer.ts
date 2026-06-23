@@ -1,5 +1,24 @@
 import * as XLSX from "xlsx";
 import { createAdminClient } from "@/lib/supabase/admin";
+import type { Database } from "@/types/database";
+
+type ExcelImportInsert =
+  Database["public"]["Tables"]["excel_import_rows"]["Insert"];
+type SavingsInsert =
+  Database["public"]["Tables"]["savings_transactions"]["Insert"];
+type ShareInsert =
+  Database["public"]["Tables"]["share_transactions"]["Insert"];
+
+/** Intermediate shape captured per loan-repayment row before the legacy loan is created. */
+type LoanRepaymentDraft = {
+  excelRowNumber: number;
+  loanDate: string;
+  loanCashBook: string | null;
+  principalRepayment: number;
+  interestRepayment: number;
+  totalRepayment: number;
+  loanBalance: number;
+};
 
 type ImportResult = {
   skipped: boolean;
@@ -279,10 +298,10 @@ export async function importMemberExcelBuffer({
   const sourceCode = sourceSafe(`${memberNo}-${memberName}`);
   const dataRows = rows.slice(11);
 
-  const rawRows = [];
-  const savingsRows = [];
-  const shareRows = [];
-  const loanRepaymentRows = [];
+  const rawRows: ExcelImportInsert[] = [];
+  const savingsRows: SavingsInsert[] = [];
+  const shareRows: ShareInsert[] = [];
+  const loanRepaymentRows: LoanRepaymentDraft[] = [];
 
   let savingsCount = 0;
   let repaymentCount = 0;

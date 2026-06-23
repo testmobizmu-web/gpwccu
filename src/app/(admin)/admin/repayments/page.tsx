@@ -1,18 +1,22 @@
 import { revalidatePath } from "next/cache";
+import { AlertTriangle, BadgeDollarSign, Calculator, Plus, Search } from "lucide-react";
 import {
-  AlertTriangle,
-  BadgeDollarSign,
-  CalendarDays,
-  ClipboardCheck,
-  Landmark,
-  Plus,
-  ReceiptText,
-  Search,
-  ShieldCheck,
-  UserRound,
-} from "lucide-react";
+  PageHeader,
+  StatCard,
+  DataCard,
+  EmptyState,
+  Field,
+  inputClass,
+  buttonClass,
+  CompactTable,
+  Th,
+  Td,
+  MobileCardList,
+  MobileRow,
+} from "@/components/ui/primitives";
 import { createClient } from "@/lib/supabase/server";
 import { formatCurrency, formatDate } from "@/lib/utils";
+import { unwrapOne } from "@/lib/supabase/relations";
 
 type LoanOption = {
   id: string;
@@ -232,23 +236,10 @@ async function getRepaymentsData(searchParams: { q?: string }) {
     repaymentsByLoan.set(row.loan_id, current + Number(row.amount ?? 0));
   }
 
-  type RawLoanOption = Omit<LoanOption, "members"> & {
-  members:
-    | {
-        member_no: string;
-        full_name: string;
-      }
-    | {
-        member_no: string;
-        full_name: string;
-      }[]
-    | null;
-};
-
-const loans = ((loansResult.data ?? []) as unknown as RawLoanOption[])
-    .map((loan) => ({
+  const loans = (loansResult.data ?? [])
+    .map((loan): LoanOption => ({
       ...loan,
-      members: Array.isArray(loan.members) ? loan.members[0] ?? null : loan.members,
+      members: unwrapOne(loan.members),
     }))
     .map((loan) => {
       const paidAmount = repaymentsByLoan.get(loan.id) ?? 0;
@@ -262,38 +253,11 @@ const loans = ((loansResult.data ?? []) as unknown as RawLoanOption[])
     })
     .filter((loan) => loan.balance > 0);
 
-  type RawRepaymentRow = Omit<RepaymentRow, "members" | "loans"> & {
-  members:
-    | {
-        member_no: string;
-        full_name: string;
-      }
-    | {
-        member_no: string;
-        full_name: string;
-      }[]
-    | null;
-  loans:
-    | {
-        loan_no: string;
-      }
-    | {
-        loan_no: string;
-      }[]
-    | null;
-};
-
-let repayments = ((repaymentsResult.data ?? []) as unknown as RawRepaymentRow[]).map(
-  (repayment) => ({
+  let repayments: RepaymentRow[] = (repaymentsResult.data ?? []).map((repayment) => ({
     ...repayment,
-    members: Array.isArray(repayment.members)
-      ? repayment.members[0] ?? null
-      : repayment.members,
-    loans: Array.isArray(repayment.loans)
-      ? repayment.loans[0] ?? null
-      : repayment.loans,
-  }),
-);
+    members: unwrapOne(repayment.members),
+    loans: unwrapOne(repayment.loans),
+  }));
 
   if (searchParams.q) {
     const q = searchParams.q.toLowerCase();
@@ -323,34 +287,6 @@ let repayments = ((repaymentsResult.data ?? []) as unknown as RawRepaymentRow[])
   };
 }
 
-function StatCard({
-  title,
-  value,
-  subtitle,
-}: {
-  title: string;
-  value: string;
-  subtitle: string;
-}) {
-  return (
-    <div className="rounded-[1.7rem] border border-slate-200 bg-white p-5 shadow-[0_18px_50px_rgba(15,23,42,0.08)]">
-      <div className="flex items-start justify-between gap-4">
-        <div>
-          <p className="text-sm font-bold text-slate-500">{title}</p>
-          <h3 className="mt-3 text-2xl font-black tracking-tight text-[#061528]">
-            {value}
-          </h3>
-          <p className="mt-2 text-sm leading-6 text-slate-500">{subtitle}</p>
-        </div>
-
-        <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-[#061528] text-white shadow-lg">
-          <BadgeDollarSign className="h-6 w-6 text-sky-300" />
-        </div>
-      </div>
-    </div>
-  );
-}
-
 export default async function RepaymentsPage({
   searchParams,
 }: {
@@ -360,238 +296,124 @@ export default async function RepaymentsPage({
   const data = await getRepaymentsData(resolvedSearchParams);
 
   return (
-    <div className="space-y-6">
-      <section className="overflow-hidden rounded-[2rem] bg-[#061528] shadow-[0_24px_80px_rgba(15,23,42,0.18)]">
-        <div className="relative p-6 text-white sm:p-8">
-          <div className="absolute inset-0 bg-[radial-gradient(circle_at_20%_20%,rgba(56,189,248,0.25),transparent_30%),linear-gradient(135deg,#061528_0%,#0b1f3a_52%,#123b63_100%)]" />
+    <div className="space-y-5">
+      <PageHeader
+        eyebrow="Loan Repayments"
+        title="Repayment Management"
+        description="Record member repayments, issue receipts and auto-close loans when fully paid."
+      />
 
-          <div className="relative z-10 flex flex-col justify-between gap-6 lg:flex-row lg:items-end">
-            <div>
-              <div className="mb-5 inline-flex items-center gap-2 rounded-full border border-sky-300/20 bg-sky-300/10 px-4 py-2 text-sm font-bold text-sky-100">
-                <BadgeDollarSign className="h-4 w-4" />
-                Loan Repayments
-              </div>
-
-              <h1 className="text-3xl font-black tracking-tight sm:text-4xl">
-                Repayment Management
-              </h1>
-
-              <p className="mt-4 max-w-2xl text-sm leading-7 text-slate-300">
-                Record member repayments, generate receipts and automatically close loans when fully paid.
-              </p>
-            </div>
-
-            <div className="rounded-[1.5rem] border border-white/10 bg-white/10 p-5 backdrop-blur-xl">
-              <p className="text-sm font-bold text-sky-200">Outstanding Balance</p>
-              <p className="mt-2 text-3xl font-black">
-                {formatCurrency(data.outstandingBalance)}
-              </p>
-            </div>
-          </div>
-        </div>
+      <section className="grid gap-3 sm:grid-cols-2">
+        <StatCard label="Total Repaid" value={formatCurrency(data.totalRepaid)} icon={BadgeDollarSign} tone="emerald" />
+        <StatCard label="Outstanding Balance" value={formatCurrency(data.outstandingBalance)} icon={Calculator} tone="amber" />
       </section>
 
-      <section className="grid gap-5 md:grid-cols-2">
-        <StatCard
-          title="Total Repaid"
-          value={formatCurrency(data.totalRepaid)}
-          subtitle="Repayments in current ledger"
-        />
-        <StatCard
-          title="Outstanding Balance"
-          value={formatCurrency(data.outstandingBalance)}
-          subtitle="Remaining active loan balance"
-        />
-      </section>
-
-      <section className="grid gap-6 xl:grid-cols-[0.8fr_1.2fr]">
-        <div className="rounded-[2rem] border border-slate-200 bg-white p-5 shadow-[0_18px_50px_rgba(15,23,42,0.08)] sm:p-6">
-          <p className="text-sm font-bold uppercase tracking-[0.18em] text-sky-600">
-            New Repayment
-          </p>
-          <h2 className="mt-2 text-2xl font-black tracking-tight text-[#061528]">
-            Record Payment
-          </h2>
-
-          <div className="mt-5 rounded-3xl border border-amber-200 bg-amber-50 p-4">
-            <div className="flex gap-3">
-              <AlertTriangle className="h-5 w-5 shrink-0 text-amber-600" />
-              <p className="text-sm font-semibold leading-6 text-amber-800">
-                The system will block repayments higher than the outstanding loan balance.
-              </p>
-            </div>
+      <section className="grid gap-4 xl:grid-cols-[0.85fr_1.15fr]">
+        <DataCard title="Record Repayment" subtitle="Blocks payments above the outstanding balance" icon={Plus}>
+          <div className="mb-3 flex gap-2 rounded-xl border border-amber-100 bg-amber-50 p-3">
+            <AlertTriangle className="h-4 w-4 shrink-0 text-amber-600" />
+            <p className="text-xs font-medium text-amber-800">
+              The system blocks repayments higher than the outstanding loan balance.
+            </p>
           </div>
-
-          <form action={createLoanRepayment} className="mt-6 space-y-5">
-            <label className="block">
-              <span className="mb-2 block text-sm font-bold text-slate-700">
-                Select Active Loan
-              </span>
-              <select
-                name="loan_id"
-                required
-                className="w-full rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm font-bold text-slate-800 outline-none focus:border-sky-400 focus:bg-white focus:ring-4 focus:ring-sky-100"
-              >
+          <form action={createLoanRepayment} className="space-y-3">
+            <Field label="Active Loan" required>
+              <select name="loan_id" required className={inputClass}>
                 <option value="">Choose loan</option>
                 {data.loans.map((loan) => (
                   <option key={loan.id} value={loan.id}>
-                    {loan.loan_no} â€” {loan.members?.full_name ?? "Member"} â€” Balance:{" "}
-                    {formatCurrency(loan.balance)}
+                    {loan.loan_no} — {loan.members?.full_name ?? "Member"} — Balance: {formatCurrency(loan.balance)}
                   </option>
                 ))}
               </select>
-            </label>
-
-            <div className="grid gap-4 sm:grid-cols-2">
-              <label className="block">
-                <span className="mb-2 block text-sm font-bold text-slate-700">
-                  Repayment Amount
-                </span>
-                <input
-                  name="amount"
-                  type="number"
-                  step="0.01"
-                  min="0.01"
-                  required
-                  placeholder="0.00"
-                  className="w-full rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm font-bold text-slate-900 outline-none focus:border-sky-400 focus:bg-white focus:ring-4 focus:ring-sky-100"
-                />
-              </label>
-
-              <label className="block">
-                <span className="mb-2 block text-sm font-bold text-slate-700">
-                  Date
-                </span>
-                <input
-                  name="repayment_date"
-                  type="date"
-                  defaultValue={new Date().toISOString().slice(0, 10)}
-                  className="w-full rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm font-bold text-slate-900 outline-none focus:border-sky-400 focus:bg-white focus:ring-4 focus:ring-sky-100"
-                />
-              </label>
+            </Field>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <Field label="Amount" required>
+                <input name="amount" type="number" step="0.01" min="0.01" required placeholder="0.00" className={inputClass} />
+              </Field>
+              <Field label="Date">
+                <input name="repayment_date" type="date" defaultValue={new Date().toISOString().slice(0, 10)} className={inputClass} />
+              </Field>
             </div>
-
-            <label className="block">
-              <span className="mb-2 block text-sm font-bold text-slate-700">
-                Reference No.
-              </span>
-              <input
-                name="reference_no"
-                placeholder="Cash / Bank ref / Receipt ref"
-                className="w-full rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm font-semibold text-slate-900 outline-none focus:border-sky-400 focus:bg-white focus:ring-4 focus:ring-sky-100"
-              />
-            </label>
-
-            <label className="block">
-              <span className="mb-2 block text-sm font-bold text-slate-700">
-                Description
-              </span>
-              <textarea
-                name="description"
-                rows={3}
-                placeholder="Loan repayment details"
-                className="w-full rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm font-semibold text-slate-900 outline-none focus:border-sky-400 focus:bg-white focus:ring-4 focus:ring-sky-100"
-              />
-            </label>
-
-            <button
-              type="submit"
-              className="inline-flex w-full items-center justify-center gap-2 rounded-2xl bg-[#061528] px-5 py-4 text-sm font-black uppercase tracking-[0.16em] text-white shadow-xl shadow-slate-900/20 transition hover:-translate-y-0.5 hover:bg-[#0b1f3a]"
-            >
-              <Plus className="h-5 w-5 text-sky-300" />
-              Save Repayment
-            </button>
+            <Field label="Reference No.">
+              <input name="reference_no" placeholder="Cash / Bank ref / Receipt ref" className={inputClass} />
+            </Field>
+            <Field label="Description">
+              <textarea name="description" rows={2} placeholder="Loan repayment details" className={inputClass} />
+            </Field>
+            <div className="flex justify-end">
+              <button type="submit" className={buttonClass("primary", "md")}>
+                <Plus className="h-4 w-4" />
+                Save Repayment
+              </button>
+            </div>
           </form>
-        </div>
+        </DataCard>
 
-        <div className="rounded-[2rem] border border-slate-200 bg-white p-5 shadow-[0_18px_50px_rgba(15,23,42,0.08)] sm:p-6">
-          <div className="mb-5 flex flex-col justify-between gap-4 lg:flex-row lg:items-end">
-            <div>
-              <p className="text-sm font-bold uppercase tracking-[0.18em] text-sky-600">
-                Repayment Ledger
-              </p>
-              <h2 className="mt-2 text-2xl font-black tracking-tight text-[#061528]">
-                Payment History
-              </h2>
-            </div>
-
-            <form className="flex items-center gap-3 rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3">
-              <Search className="h-5 w-5 text-slate-400" />
+        <DataCard
+          title="Repayment History"
+          subtitle={`${data.repayments.length} record(s)`}
+          icon={BadgeDollarSign}
+          action={
+            <form className="flex items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5">
+              <Search className="h-3.5 w-3.5 text-slate-400" />
               <input
                 name="q"
                 defaultValue={resolvedSearchParams.q ?? ""}
-                placeholder="Search repayment..."
-                className="w-full bg-transparent text-sm font-semibold outline-none placeholder:text-slate-400"
+                placeholder="Search..."
+                className="w-32 bg-transparent text-xs font-medium outline-none placeholder:text-slate-400 sm:w-40"
               />
             </form>
-          </div>
-
+          }
+          bodyClassName="p-0"
+        >
           {data.repayments.length === 0 ? (
-            <div className="rounded-3xl border border-dashed border-slate-300 bg-slate-50 p-10 text-center">
-              <UserRound className="mx-auto h-12 w-12 text-slate-400" />
-              <h3 className="mt-4 text-lg font-black text-[#061528]">
-                No repayments yet
-              </h3>
-              <p className="mt-2 text-sm text-slate-500">
-                Record the first loan repayment using the form.
-              </p>
+            <div className="p-5">
+              <EmptyState icon={BadgeDollarSign} title="No repayments yet" description="Record the first repayment using the form." />
             </div>
           ) : (
-            <div className="space-y-3">
-              {data.repayments.map((repayment) => (
-                <div
-                  key={repayment.id}
-                  className="rounded-[1.5rem] border border-slate-100 bg-slate-50/70 p-4 transition hover:border-sky-200 hover:bg-white hover:shadow-sm"
+            <>
+              <div className="hidden md:block">
+                <CompactTable
+                  head={
+                    <>
+                      <Th>Member / Loan</Th>
+                      <Th>Reference</Th>
+                      <Th>Date</Th>
+                      <Th align="right">Amount</Th>
+                    </>
+                  }
                 >
-                  <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-start">
-                    <div>
-                      <div className="flex flex-wrap items-center gap-2">
-                        <h3 className="font-black text-[#061528]">
-                          {repayment.members?.full_name ?? "Member"}
-                        </h3>
-                        <span className="rounded-full bg-emerald-50 px-3 py-1 text-xs font-black text-emerald-700 ring-1 ring-emerald-200">
-                          Repayment
-                        </span>
-                      </div>
-
-                      <p className="mt-1 text-sm font-bold text-sky-700">
-                        {repayment.members?.member_no ?? "â€”"} â€¢{" "}
-                        {repayment.loans?.loan_no ?? "Loan"} â€¢ {repayment.repayment_no}
-                      </p>
-
-                      <div className="mt-3 grid gap-2 text-sm text-slate-500 sm:grid-cols-2">
-                        <p className="flex items-center gap-2">
-                          <CalendarDays className="h-4 w-4 text-slate-400" />
-                          {formatDate(repayment.repayment_date)}
-                        </p>
-                        <p className="flex items-center gap-2">
-                          <ReceiptText className="h-4 w-4 text-slate-400" />
-                          {repayment.reference_no ?? "No reference"}
-                        </p>
-                      </div>
-
-                      <p className="mt-3 text-sm leading-6 text-slate-500">
-                        {repayment.description ?? "Loan repayment"}
-                      </p>
-                    </div>
-
-                    <div className="rounded-2xl bg-white p-4 text-right ring-1 ring-slate-200">
-                      <p className="text-xs font-bold text-slate-500">Amount</p>
-                      <p className="mt-1 text-xl font-black text-emerald-600">
-                        +{formatCurrency(repayment.amount)}
-                      </p>
-                    </div>
-                  </div>
-
-                  <div className="mt-4 flex items-center gap-2 border-t border-slate-200 pt-4 text-xs font-black text-[#061528]">
-                    <ShieldCheck className="h-4 w-4 text-sky-600" />
-                    Audit protected repayment
-                  </div>
-                </div>
-              ))}
-            </div>
+                  {data.repayments.map((r) => (
+                    <tr key={r.id} className="hover:bg-slate-50/60">
+                      <Td>
+                        <div className="font-bold text-[#061528]">{r.members?.full_name ?? "Member"}</div>
+                        <div className="text-xs text-sky-700">{r.loans?.loan_no ?? "Loan"} • {r.repayment_no}</div>
+                      </Td>
+                      <Td className="text-xs text-slate-500">{r.reference_no ?? "—"}</Td>
+                      <Td className="text-xs text-slate-500">{formatDate(r.repayment_date)}</Td>
+                      <Td align="right" className="font-bold text-emerald-600">{formatCurrency(r.amount)}</Td>
+                    </tr>
+                  ))}
+                </CompactTable>
+              </div>
+              <MobileCardList className="p-4">
+                {data.repayments.map((r) => (
+                  <MobileRow
+                    key={r.id}
+                    title={r.members?.full_name ?? "Member"}
+                    rows={[
+                      { label: "Loan No.", value: r.loans?.loan_no ?? "—" },
+                      { label: "Repayment No.", value: r.repayment_no },
+                      { label: "Date", value: formatDate(r.repayment_date) },
+                      { label: "Amount", value: formatCurrency(r.amount) },
+                    ]}
+                  />
+                ))}
+              </MobileCardList>
+            </>
           )}
-        </div>
+        </DataCard>
       </section>
     </div>
   );

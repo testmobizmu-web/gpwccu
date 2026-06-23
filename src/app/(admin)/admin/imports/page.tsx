@@ -1,6 +1,5 @@
 import { revalidatePath } from "next/cache";
 import {
-  AlertTriangle,
   CheckCircle2,
   Database,
   FileSpreadsheet,
@@ -12,6 +11,12 @@ import {
   XCircle,
 } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
+import {
+  PageHeader,
+  StatCard as UIStatCard,
+  DataCard,
+  buttonClass,
+} from "@/components/ui/primitives";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { importMemberExcelBuffer } from "@/lib/imports/member-excel-importer";
 import { formatDate } from "@/lib/utils";
@@ -184,6 +189,8 @@ async function uploadExcelFiles(formData: FormData) {
 async function getImportData(searchParams: {
   q?: string;
   status?: string;
+  month?: string;
+  year?: string;
 }) {
   const supabase = await createClient();
 
@@ -263,6 +270,39 @@ async function getImportData(searchParams: {
     });
   }
 
+  // Build the list of years present in the data (for the year filter), based
+  // on the latest import timestamp of each member file log.
+  const logDate = (log: ImportFileLog) =>
+    log.last_imported_at ?? log.imported_at ?? null;
+
+  const availableYears = Array.from(
+    new Set(
+      (logsResult.data ?? [])
+        .map((log) => {
+          const d = log.last_imported_at ?? log.imported_at;
+          return d ? new Date(d).getFullYear().toString() : null;
+        })
+        .filter((y): y is string => y !== null),
+    ),
+  ).sort((a, b) => Number(b) - Number(a));
+
+  // Month / year filters (monthly import review).
+  if (searchParams.year) {
+    logs = logs.filter((log) => {
+      const d = logDate(log);
+      return d ? new Date(d).getFullYear().toString() === searchParams.year : false;
+    });
+  }
+  if (searchParams.month) {
+    logs = logs.filter((log) => {
+      const d = logDate(log);
+      return d
+        ? (new Date(d).getMonth() + 1).toString().padStart(2, "0") ===
+            searchParams.month
+        : false;
+    });
+  }
+
   const uniqueFilesLogged = logs.length;
   const importedMembers = logs.filter((log) => log.status === "imported").length;
   const skippedFiles = logs.filter((log) => log.status === "skipped").length;
@@ -281,6 +321,7 @@ async function getImportData(searchParams: {
   return {
     batches,
     logs,
+    availableYears,
     uniqueFilesLogged,
     importedMembers,
     skippedFiles,
@@ -304,47 +345,17 @@ function StatusBadge({ status }: { status: string }) {
           : "bg-sky-50 text-sky-700 ring-sky-200";
 
   return (
-    <span className={`rounded-full px-3 py-1 text-xs font-black capitalize ring-1 ${style}`}>
+    <span className={`rounded-full px-3 py-1 text-xs font-extrabold capitalize ring-1 ${style}`}>
       {status.replace("_", " ")}
     </span>
   );
 }
 
-function StatCard({
-  title,
-  value,
-  subtitle,
-  icon: Icon,
-}: {
-  title: string;
-  value: string;
-  subtitle: string;
-  icon: typeof UploadCloud;
-}) {
-  return (
-    <div className="rounded-[1.7rem] border border-slate-200 bg-white p-5 shadow-[0_18px_50px_rgba(15,23,42,0.08)]">
-      <div className="flex items-start justify-between gap-4">
-        <div>
-          <p className="text-sm font-bold text-slate-500">{title}</p>
-          <h3 className="mt-3 text-2xl font-black tracking-tight text-[#061528]">
-            {value}
-          </h3>
-          <p className="mt-2 text-sm leading-6 text-slate-500">{subtitle}</p>
-        </div>
-
-        <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-[#061528] text-white shadow-lg">
-          <Icon className="h-6 w-6 text-sky-300" />
-        </div>
-      </div>
-    </div>
-  );
-}
-
 function MiniBox({ label, value }: { label: string; value: number }) {
   return (
-    <div className="rounded-2xl bg-white p-3 text-center ring-1 ring-slate-200">
-      <p className="text-xs font-bold text-slate-500">{label}</p>
-      <p className="mt-1 text-lg font-black text-[#061528]">{value}</p>
+    <div className="rounded-lg bg-slate-50 px-2.5 py-1.5 text-center ring-1 ring-slate-100">
+      <p className="text-[10px] font-semibold uppercase tracking-wide text-slate-400">{label}</p>
+      <p className="text-sm font-bold text-[#061528]">{value ?? 0}</p>
     </div>
   );
 }
@@ -352,115 +363,82 @@ function MiniBox({ label, value }: { label: string; value: number }) {
 export default async function AdminImportsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ q?: string; status?: string }>;
+  searchParams: Promise<{ q?: string; status?: string; month?: string; year?: string }>;
 }) {
   const resolvedSearchParams = await searchParams;
   const data = await getImportData(resolvedSearchParams);
 
   return (
-    <div className="space-y-6">
-      <section className="overflow-hidden rounded-[2rem] bg-[#061528] shadow-[0_24px_80px_rgba(15,23,42,0.18)]">
-        <div className="relative p-6 text-white sm:p-8">
-          <div className="absolute inset-0 bg-[radial-gradient(circle_at_20%_20%,rgba(56,189,248,0.25),transparent_30%),linear-gradient(135deg,#061528_0%,#0b1f3a_52%,#123b63_100%)]" />
+    <div className="space-y-5">
+      <PageHeader
+        eyebrow="Excel Data Migration · Super Admin"
+        title="Import Centre"
+        description="Upload monthly member Excel ledgers. Members are updated by account number; only the latest file per member is kept and every run is counted."
+      />
 
-          <div className="relative z-10 flex flex-col justify-between gap-6 lg:flex-row lg:items-end">
-            <div>
-              <div className="mb-5 inline-flex items-center gap-2 rounded-full border border-sky-300/20 bg-sky-300/10 px-4 py-2 text-sm font-bold text-sky-100">
-                <UploadCloud className="h-4 w-4" />
-                Excel Data Migration
-              </div>
-
-              <h1 className="text-3xl font-black tracking-tight sm:text-4xl">
-                Import Centre
-              </h1>
-
-              <p className="mt-4 max-w-2xl text-sm leading-7 text-slate-300">
-                Upload member Excel ledgers directly, update existing members, preserve only the latest file per member and track total import runs.
-              </p>
-            </div>
-
-            <div className="rounded-[1.5rem] border border-white/10 bg-white/10 p-5 backdrop-blur-xl">
-              <p className="text-sm font-bold text-sky-200">Total Import Runs</p>
-              <p className="mt-2 text-3xl font-black">{data.totalImportRuns}</p>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      <section className="rounded-[2rem] border border-slate-200 bg-white p-5 shadow-[0_18px_50px_rgba(15,23,42,0.08)] sm:p-6">
-        <div className="grid gap-6 lg:grid-cols-[0.8fr_1.2fr] lg:items-center">
-          <div>
-            <p className="text-sm font-bold uppercase tracking-[0.18em] text-sky-600">
-              Super Admin Upload
-            </p>
-            <h2 className="mt-2 text-2xl font-black tracking-tight text-[#061528]">
-              Bulk Import Excel Files
-            </h2>
-            <p className="mt-3 text-sm leading-6 text-slate-500">
-              Select multiple .xlsx files. Existing members are updated by account number. Old imported data for that member is replaced by the latest uploaded file.
-            </p>
-          </div>
-
-          <form action={uploadExcelFiles} className="rounded-3xl bg-slate-50 p-5">
+      <DataCard title="Bulk Import Excel Files" subtitle="Super admin only · .xlsx member ledgers" icon={UploadCloud}>
+        <div className="grid gap-5 lg:grid-cols-[1fr_1.2fr] lg:items-center">
+          <p className="text-xs leading-5 text-slate-500">
+            Select multiple <strong>.xlsx</strong> files. Existing members are updated by account number.
+            Previously imported data (IMP- / LEGACY-LOAN-) for that member is replaced by the latest file;
+            manual records are preserved.
+          </p>
+          <form action={uploadExcelFiles} className="rounded-xl border border-dashed border-slate-300 bg-slate-50/60 p-4">
             <input
               name="files"
               type="file"
               multiple
               accept=".xlsx"
               required
-              className="w-full rounded-2xl border border-slate-200 bg-white px-4 py-4 text-sm font-bold text-slate-700"
+              className="block w-full text-xs font-medium text-slate-600 file:mr-3 file:rounded-lg file:border-0 file:bg-[#061528] file:px-3 file:py-2 file:text-xs file:font-semibold file:text-white hover:file:bg-[#0b1f3a]"
             />
-
-            <button
-              type="submit"
-              className="mt-4 inline-flex w-full items-center justify-center gap-2 rounded-2xl bg-[#061528] px-5 py-4 text-sm font-black uppercase tracking-[0.14em] text-white shadow-xl shadow-slate-900/20"
-            >
-              <UploadCloud className="h-5 w-5 text-sky-300" />
+            <button type="submit" className={buttonClass("primary", "md", "mt-3 w-full")}>
+              <UploadCloud className="h-4 w-4" />
               Upload and Import
             </button>
           </form>
         </div>
+      </DataCard>
+
+      <section className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        <UIStatCard label="Files Logged" value={data.uniqueFilesLogged.toString()} icon={FileSpreadsheet} tone="navy" />
+        <UIStatCard label="Imported Members" value={data.importedMembers.toString()} icon={CheckCircle2} tone="emerald" />
+        <UIStatCard label="Total Imports" value={data.totalImportRuns.toString()} icon={UploadCloud} tone="sky" />
+        <UIStatCard label="Failed" value={data.failedFiles.toString()} icon={XCircle} tone="rose" />
       </section>
 
-      <section className="grid gap-5 sm:grid-cols-2 xl:grid-cols-4">
-        <StatCard title="Files Logged" value={data.uniqueFilesLogged.toString()} subtitle="Unique members/latest files" icon={FileSpreadsheet} />
-        <StatCard title="Imported Members" value={data.importedMembers.toString()} subtitle="Unique members imported" icon={CheckCircle2} />
-        <StatCard title="Total Imports" value={data.totalImportRuns.toString()} subtitle="46 x 3 = 138 example" icon={UploadCloud} />
-        <StatCard title="Failed" value={data.failedFiles.toString()} subtitle="Files requiring correction" icon={XCircle} />
+      <section className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        <UIStatCard label="Savings Records" value={data.totalSavings.toString()} icon={Database} tone="emerald" />
+        <UIStatCard label="Repayments" value={data.totalRepayments.toString()} icon={ListChecks} tone="sky" />
+        <UIStatCard label="Share Records" value={data.totalShares.toString()} icon={FolderOpen} tone="violet" />
+        <UIStatCard label="Raw Backup Rows" value={data.totalRawRows.toString()} icon={ShieldCheck} tone="amber" />
       </section>
 
-      <section className="grid gap-5 sm:grid-cols-2 xl:grid-cols-4">
-        <StatCard title="Savings Records" value={data.totalSavings.toString()} subtitle="Latest imported savings rows" icon={Database} />
-        <StatCard title="Repayments" value={data.totalRepayments.toString()} subtitle="Latest imported repayments" icon={ListChecks} />
-        <StatCard title="Share Records" value={data.totalShares.toString()} subtitle="Latest share ledger rows" icon={FolderOpen} />
-        <StatCard title="Raw Backup Rows" value={data.totalRawRows.toString()} subtitle="Latest Excel rows stored" icon={ShieldCheck} />
-      </section>
-
-      <section className="rounded-[2rem] border border-slate-200 bg-white p-5 shadow-[0_18px_50px_rgba(15,23,42,0.08)] sm:p-6">
+      <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-[0_8px_24px_rgba(15,23,42,0.05)] sm:p-6">
         <div className="mb-6">
           <p className="text-sm font-bold uppercase tracking-[0.18em] text-sky-600">
             Latest Import Batches
           </p>
-          <h2 className="mt-2 text-2xl font-black tracking-tight text-[#061528]">
+          <h2 className="mt-2 text-2xl font-extrabold tracking-tight text-[#061528]">
             Batch Summary
           </h2>
         </div>
 
         {data.batches.length === 0 ? (
-          <div className="rounded-3xl border border-dashed border-slate-300 bg-slate-50 p-10 text-center">
-            <UploadCloud className="mx-auto h-12 w-12 text-slate-400" />
-            <h3 className="mt-4 text-lg font-black text-[#061528]">
+          <div className="rounded-2xl border border-dashed border-slate-300 bg-slate-50 p-6 text-center">
+            <UploadCloud className="mx-auto h-10 w-10 text-slate-400" />
+            <h3 className="mt-4 text-lg font-extrabold text-[#061528]">
               No import batches yet
             </h3>
           </div>
         ) : (
           <div className="space-y-4">
             {data.batches.map((batch) => (
-              <div key={batch.id} className="rounded-[1.5rem] border border-slate-100 bg-slate-50 p-4">
+              <div key={batch.id} className="rounded-2xl border border-slate-100 bg-slate-50 p-4">
                 <div className="flex flex-col justify-between gap-4 xl:flex-row xl:items-start">
                   <div>
                     <div className="flex flex-wrap items-center gap-2">
-                      <h3 className="font-black text-[#061528]">{batch.batch_name}</h3>
+                      <h3 className="font-extrabold text-[#061528]">{batch.batch_name}</h3>
                       <StatusBadge status={batch.status} />
                     </div>
 
@@ -486,64 +464,72 @@ export default async function AdminImportsPage({
         )}
       </section>
 
-      <section className="rounded-[2rem] border border-slate-200 bg-white p-5 shadow-[0_18px_50px_rgba(15,23,42,0.08)] sm:p-6">
+      <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-[0_8px_24px_rgba(15,23,42,0.05)] sm:p-6">
         <div className="mb-6 flex flex-col justify-between gap-4 lg:flex-row lg:items-end">
           <div>
-            <p className="text-sm font-bold uppercase tracking-[0.18em] text-sky-600">
-              File Import Logs
-            </p>
-            <h2 className="mt-2 text-2xl font-black tracking-tight text-[#061528]">
-              One Latest File Per Member
-            </h2>
+            <h2 className="text-sm font-bold tracking-tight text-[#061528]">One Latest File Per Member</h2>
+            <p className="text-xs text-slate-500">Showing {data.logs.length} member file log(s)</p>
           </div>
 
-          <form className="grid gap-3 sm:grid-cols-[1.3fr_0.7fr_auto]">
-            <div className="flex items-center gap-3 rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3">
-              <Search className="h-5 w-5 text-slate-400" />
+          <form className="grid w-full gap-2 sm:grid-cols-2 lg:w-auto lg:grid-cols-[1.4fr_0.8fr_0.7fr_0.8fr_auto]">
+            <div className="flex items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5">
+              <Search className="h-3.5 w-3.5 text-slate-400" />
               <input
                 name="q"
                 defaultValue={resolvedSearchParams.q ?? ""}
-                placeholder="Search file, member, account no..."
-                className="w-full bg-transparent text-sm font-semibold outline-none placeholder:text-slate-400"
+                placeholder="File / member / account..."
+                className="w-full bg-transparent text-xs font-medium outline-none placeholder:text-slate-400"
               />
             </div>
-
+            <select name="month" defaultValue={resolvedSearchParams.month ?? ""} className="rounded-lg border border-slate-200 bg-slate-50 px-2 py-1.5 text-xs font-semibold text-slate-600 outline-none">
+              <option value="">All Months</option>
+              {[
+                ["01", "January"], ["02", "February"], ["03", "March"], ["04", "April"],
+                ["05", "May"], ["06", "June"], ["07", "July"], ["08", "August"],
+                ["09", "September"], ["10", "October"], ["11", "November"], ["12", "December"],
+              ].map(([v, label]) => (
+                <option key={v} value={v}>{label}</option>
+              ))}
+            </select>
+            <select name="year" defaultValue={resolvedSearchParams.year ?? ""} className="rounded-lg border border-slate-200 bg-slate-50 px-2 py-1.5 text-xs font-semibold text-slate-600 outline-none">
+              <option value="">All Years</option>
+              {data.availableYears.map((y) => (
+                <option key={y} value={y}>{y}</option>
+              ))}
+            </select>
             <select
               name="status"
               defaultValue={resolvedSearchParams.status ?? ""}
-              className="rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm font-bold text-slate-700 outline-none"
+              className="rounded-lg border border-slate-200 bg-slate-50 px-2 py-1.5 text-xs font-semibold text-slate-600 outline-none"
             >
               <option value="">All Status</option>
               <option value="imported">Imported</option>
               <option value="skipped">Skipped</option>
               <option value="failed">Failed</option>
             </select>
-
-            <button type="submit" className="rounded-2xl bg-[#061528] px-5 py-3 text-sm font-black text-white">
-              Filter
-            </button>
+            <button type="submit" className={buttonClass("primary", "sm")}>Filter</button>
           </form>
         </div>
 
         {data.logs.length === 0 ? (
-          <div className="rounded-3xl border border-dashed border-slate-300 bg-slate-50 p-10 text-center">
-            <FileSpreadsheet className="mx-auto h-12 w-12 text-slate-400" />
-            <h3 className="mt-4 text-lg font-black text-[#061528]">
+          <div className="rounded-2xl border border-dashed border-slate-300 bg-slate-50 p-6 text-center">
+            <FileSpreadsheet className="mx-auto h-10 w-10 text-slate-400" />
+            <h3 className="mt-4 text-lg font-extrabold text-[#061528]">
               No file logs found
             </h3>
           </div>
         ) : (
           <div className="space-y-3">
             {data.logs.map((log) => (
-              <div key={log.id} className="rounded-[1.5rem] border border-slate-100 bg-slate-50 p-4 transition hover:border-sky-200 hover:bg-white">
+              <div key={log.id} className="rounded-2xl border border-slate-100 bg-slate-50 p-4 transition hover:border-sky-200 hover:bg-white">
                 <div className="flex flex-col justify-between gap-4 xl:flex-row xl:items-start">
                   <div>
                     <div className="flex flex-wrap items-center gap-2">
-                      <h3 className="font-black text-[#061528]">
+                      <h3 className="font-extrabold text-[#061528]">
                         {log.last_source_file ?? log.source_file}
                       </h3>
                       <StatusBadge status={log.status} />
-                      <span className="rounded-full bg-white px-3 py-1 text-xs font-black text-[#061528] ring-1 ring-slate-200">
+                      <span className="rounded-full bg-white px-3 py-1 text-xs font-extrabold text-[#061528] ring-1 ring-slate-200">
                         Imported {log.import_count}x
                       </span>
                     </div>

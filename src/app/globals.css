@@ -55,3 +55,70 @@ body {
     linear-gradient(90deg, rgba(15, 23, 42, 0.035) 1px, transparent 1px);
   background-size: 28px 28px;
 }
+
+/* ============================================================================
+ * Print styles — official A4 documents (receipts, statements, reports).
+ * Screen-only chrome uses `.print:hidden` (Tailwind) or `.no-print`.
+ * Wrap a printable document in `.print-document` and mark the live area with
+ * `.print-area` to constrain what renders on paper.
+ * ========================================================================== */
+@media print {
+  @page {
+    size: A4;
+    margin: 16mm;
+  }
+
+  html,
+  body {
+    background: #ffffff !important;
+    color: #000000 !important;
+    font-size: 12pt;
+  }
+
+  /* Hide all interactive / navigational chrome when printing. */
+  .no-print,
+  .print\:hidden,
+  nav,
+  aside,
+  header.app-header,
+  .app-sidebar {
+    display: none !important;
+  }
+
+  /* Neutralise decorative backgrounds and shadows for clean paper output. */
+  .premium-card,
+  .navy-gradient,
+  .soft-grid {
+    background: #ffffff !important;
+    box-shadow: none !important;
+    border-color: #cbd5e1 !important;
+  }
+
+  .print-document {
+    margin: 0 !important;
+    padding: 0 !important;
+    box-shadow: none !important;
+    border: none !important;
+  }
+
+  .print-area {
+    width: 100% !important;
+    max-width: 100% !important;
+  }
+
+  /* Avoid awkward page breaks inside a printed record or signature block. */
+  .print-keep {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  a[href]::after {
+    content: "";
+  }
+}
+
+/* Visible focus ring for keyboard users across the app (accessibility). */
+:where(a, button, input, select, textarea):focus-visible {
+  outline: 2px solid var(--sky-500);
+  outline-offset: 2px;
+}

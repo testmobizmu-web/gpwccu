@@ -1,4 +1,4 @@
-﻿import { revalidatePath } from "next/cache";
+import { revalidatePath } from "next/cache";
 import {
   BadgeCheck,
   LockKeyhole,
@@ -7,11 +7,12 @@ import {
   Search,
   ShieldAlert,
   ShieldCheck,
-  UserCog,
   UserRound,
   Users,
 } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
+import { UploadCloud } from "lucide-react";
+import { PageHeader, StatCard as UIStatCard, buttonClass } from "@/components/ui/primitives";
 import { formatDate } from "@/lib/utils";
 
 type AppRole = "super_admin" | "admin" | "executive" | "member";
@@ -166,7 +167,7 @@ function RoleBadge({ role }: { role: AppRole }) {
   }[role];
 
   return (
-    <span className={`rounded-full px-3 py-1 text-xs font-black capitalize ring-1 ${style}`}>
+    <span className={`rounded-full px-3 py-1 text-xs font-extrabold capitalize ring-1 ${style}`}>
       {role.replace("_", " ")}
     </span>
   );
@@ -174,43 +175,13 @@ function RoleBadge({ role }: { role: AppRole }) {
 
 function StatusBadge({ active }: { active: boolean }) {
   return active ? (
-    <span className="rounded-full bg-emerald-50 px-3 py-1 text-xs font-black text-emerald-700 ring-1 ring-emerald-200">
+    <span className="rounded-full bg-emerald-50 px-3 py-1 text-xs font-extrabold text-emerald-700 ring-1 ring-emerald-200">
       Active
     </span>
   ) : (
-    <span className="rounded-full bg-red-50 px-3 py-1 text-xs font-black text-red-700 ring-1 ring-red-200">
+    <span className="rounded-full bg-red-50 px-3 py-1 text-xs font-extrabold text-red-700 ring-1 ring-red-200">
       Inactive
     </span>
-  );
-}
-
-function StatCard({
-  title,
-  value,
-  subtitle,
-  icon: Icon,
-}: {
-  title: string;
-  value: string;
-  subtitle: string;
-  icon: typeof Users;
-}) {
-  return (
-    <div className="rounded-[1.7rem] border border-slate-200 bg-white p-5 shadow-[0_18px_50px_rgba(15,23,42,0.08)]">
-      <div className="flex items-start justify-between gap-4">
-        <div>
-          <p className="text-sm font-bold text-slate-500">{title}</p>
-          <h3 className="mt-3 text-2xl font-black tracking-tight text-[#061528]">
-            {value}
-          </h3>
-          <p className="mt-2 text-sm leading-6 text-slate-500">{subtitle}</p>
-        </div>
-
-        <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-[#061528] text-white shadow-lg">
-          <Icon className="h-6 w-6 text-sky-300" />
-        </div>
-      </div>
-    </div>
   );
 }
 
@@ -223,75 +194,29 @@ export default async function UsersPage({
   const data = await getUsersData(resolvedSearchParams);
 
   return (
-    <div className="space-y-6">
-      <section className="overflow-hidden rounded-[2rem] bg-[#061528] shadow-[0_24px_80px_rgba(15,23,42,0.18)]">
-        <div className="relative p-6 text-white sm:p-8">
-          <div className="absolute inset-0 bg-[radial-gradient(circle_at_20%_20%,rgba(56,189,248,0.25),transparent_30%),linear-gradient(135deg,#061528_0%,#0b1f3a_52%,#123b63_100%)]" />
+    <div className="space-y-5">
+      <PageHeader
+        eyebrow="Access Control"
+        title="User Management"
+        description="Manage system access, admin roles, executive permissions and member login status."
+        actions={
+          <a href="/admin/users/batch-upload" className={buttonClass("primary", "md")}>
+            <UploadCloud className="h-4 w-4" />
+            Batch Upload
+          </a>
+        }
+      />
 
-          <div className="relative z-10 flex flex-col justify-between gap-6 lg:flex-row lg:items-end">
-            <div>
-              <div className="mb-5 inline-flex items-center gap-2 rounded-full border border-sky-300/20 bg-sky-300/10 px-4 py-2 text-sm font-bold text-sky-100">
-                <UserCog className="h-4 w-4" />
-                Access Control
-              </div>
-
-              <h1 className="text-3xl font-black tracking-tight sm:text-4xl">
-                User Management
-              </h1>
-
-              <p className="mt-4 max-w-2xl text-sm leading-7 text-slate-300">
-                Manage system access, admin roles, executive permissions and member login status.
-              </p>
-            </div>
-
-            <div className="rounded-[1.5rem] border border-white/10 bg-white/10 p-5 backdrop-blur-xl">
-              <p className="text-sm font-bold text-sky-200">Security Level</p>
-              <p className="mt-2 text-3xl font-black">Role Based</p>
-            </div>
-          </div>
-        </div>
+      <section className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        <UIStatCard label="Total Users" value={data.totalUsers.toString()} icon={Users} tone="navy" />
+        <UIStatCard label="Active Users" value={data.activeCount.toString()} icon={BadgeCheck} tone="emerald" />
+        <UIStatCard label="Admin Users" value={data.adminCount.toString()} icon={ShieldCheck} tone="sky" />
+        <UIStatCard label="Member Users" value={data.memberCount.toString()} icon={UserRound} tone="violet" />
       </section>
 
-      <section className="grid gap-5 sm:grid-cols-2 xl:grid-cols-4">
-        <StatCard
-          title="Total Users"
-          value={data.totalUsers.toString()}
-          subtitle="Users in current view"
-          icon={Users}
-        />
-
-        <StatCard
-          title="Active Users"
-          value={data.activeCount.toString()}
-          subtitle="Allowed to login"
-          icon={BadgeCheck}
-        />
-
-        <StatCard
-          title="Admin Users"
-          value={data.adminCount.toString()}
-          subtitle="Super admin, admin, executive"
-          icon={ShieldCheck}
-        />
-
-        <StatCard
-          title="Member Users"
-          value={data.memberCount.toString()}
-          subtitle="Member portal accounts"
-          icon={UserRound}
-        />
-      </section>
-
-      <section className="rounded-[2rem] border border-slate-200 bg-white p-5 shadow-[0_18px_50px_rgba(15,23,42,0.08)] sm:p-6">
+      <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-[0_8px_24px_rgba(15,23,42,0.05)] sm:p-6">
         <div className="mb-6 flex flex-col justify-between gap-4 lg:flex-row lg:items-end">
-          <div>
-            <p className="text-sm font-bold uppercase tracking-[0.18em] text-sky-600">
-              User Directory
-            </p>
-            <h2 className="mt-2 text-2xl font-black tracking-tight text-[#061528]">
-              System Access Records
-            </h2>
-          </div>
+          <h2 className="text-sm font-bold tracking-tight text-[#061528]">System Access Records</h2>
 
           <form className="grid gap-3 sm:grid-cols-2 xl:grid-cols-[1.4fr_0.8fr_0.8fr_auto]">
             <div className="flex items-center gap-3 rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3">
@@ -328,14 +253,14 @@ export default async function UsersPage({
 
             <button
               type="submit"
-              className="rounded-2xl bg-[#061528] px-5 py-3 text-sm font-black text-white"
+              className="rounded-2xl bg-[#061528] px-5 py-3 text-sm font-extrabold text-white"
             >
               Filter
             </button>
           </form>
         </div>
 
-        <div className="mb-6 rounded-3xl border border-amber-200 bg-amber-50 p-4">
+        <div className="mb-6 rounded-2xl border border-amber-200 bg-amber-50 p-4">
           <div className="flex gap-3">
             <ShieldAlert className="h-5 w-5 shrink-0 text-amber-600" />
             <p className="text-sm font-semibold leading-6 text-amber-800">
@@ -345,9 +270,9 @@ export default async function UsersPage({
         </div>
 
         {data.users.length === 0 ? (
-          <div className="rounded-3xl border border-dashed border-slate-300 bg-slate-50 p-10 text-center">
-            <Users className="mx-auto h-12 w-12 text-slate-400" />
-            <h3 className="mt-4 text-lg font-black text-[#061528]">
+          <div className="rounded-2xl border border-dashed border-slate-300 bg-slate-50 p-6 text-center">
+            <Users className="mx-auto h-10 w-10 text-slate-400" />
+            <h3 className="mt-4 text-lg font-extrabold text-[#061528]">
               No users found
             </h3>
             <p className="mt-2 text-sm text-slate-500">
@@ -363,13 +288,13 @@ export default async function UsersPage({
               >
                 <div className="grid gap-5 xl:grid-cols-[1fr_0.95fr] xl:items-start">
                   <div className="flex gap-4">
-                    <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-[#061528] text-white shadow-lg">
+                    <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-[#061528] text-white shadow-lg">
                       <UserRound className="h-6 w-6 text-sky-300" />
                     </div>
 
                     <div className="min-w-0">
                       <div className="flex flex-wrap items-center gap-2">
-                        <h3 className="text-lg font-black text-[#061528]">
+                        <h3 className="text-lg font-extrabold text-[#061528]">
                           {user.full_name}
                         </h3>
                         <RoleBadge role={user.role} />
@@ -386,7 +311,7 @@ export default async function UsersPage({
                           <p className="text-xs font-bold text-slate-500">
                             Created
                           </p>
-                          <p className="mt-1 font-black text-[#061528]">
+                          <p className="mt-1 font-extrabold text-[#061528]">
                             {formatDate(user.created_at)}
                           </p>
                         </div>
@@ -395,7 +320,7 @@ export default async function UsersPage({
                           <p className="text-xs font-bold text-slate-500">
                             Last Login
                           </p>
-                          <p className="mt-1 font-black text-[#061528]">
+                          <p className="mt-1 font-extrabold text-[#061528]">
                             {user.last_login_at ? formatDate(user.last_login_at) : "—"}
                           </p>
                         </div>
@@ -405,13 +330,13 @@ export default async function UsersPage({
 
                   <form
                     action={updateUserAccess}
-                    className="rounded-3xl bg-white p-4 ring-1 ring-slate-200"
+                    className="rounded-2xl bg-white p-4 ring-1 ring-slate-200"
                   >
                     <input type="hidden" name="profile_id" value={user.id} />
 
                     <div className="grid gap-3 sm:grid-cols-2">
                       <label className="block">
-                        <span className="mb-2 block text-xs font-black uppercase tracking-[0.14em] text-slate-500">
+                        <span className="mb-2 block text-xs font-extrabold uppercase tracking-[0.14em] text-slate-500">
                           Role
                         </span>
                         <select
@@ -427,7 +352,7 @@ export default async function UsersPage({
                       </label>
 
                       <label className="block">
-                        <span className="mb-2 block text-xs font-black uppercase tracking-[0.14em] text-slate-500">
+                        <span className="mb-2 block text-xs font-extrabold uppercase tracking-[0.14em] text-slate-500">
                           Status
                         </span>
                         <select
@@ -443,7 +368,7 @@ export default async function UsersPage({
 
                     <button
                       type="submit"
-                      className="mt-4 inline-flex w-full items-center justify-center gap-2 rounded-2xl bg-[#061528] px-4 py-3 text-xs font-black uppercase tracking-[0.12em] text-white shadow-sm"
+                      className="mt-4 inline-flex w-full items-center justify-center gap-2 rounded-2xl bg-[#061528] px-4 py-3 text-xs font-extrabold uppercase tracking-[0.12em] text-white shadow-sm"
                     >
                       <Save className="h-4 w-4 text-sky-300" />
                       Update Access
